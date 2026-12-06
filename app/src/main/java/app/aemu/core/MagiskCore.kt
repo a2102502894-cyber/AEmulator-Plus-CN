@@ -37,6 +37,9 @@ internal object MagiskCore {
     const val PACKAGE = "com.topjohnwu.magisk"
     const val BIN = "data/adb/magisk"
     private const val MODULES = "data/adb/modules"
+    private const val VECTOR = "zygisk_vector"
+    const val VECTOR_ZYGISK_PENDING = "data/adb/aemu-vector-zygisk.enable"
+    const val VECTOR_BOOT_CHECK = "data/adb/aemu-vector-first-boot.check"
     const val APK_COPY = "data/adb/aemu-magisk.apk"
     private const val STATE = "data/adb/aemu-magisk.properties"
     /** Present while the Magisk app still has to be installed into the guest: queued by [install], done by the VM once a boot is over. */
@@ -136,17 +139,19 @@ internal object MagiskCore {
         }
     }
 
-    /** Copies installed modules that can run with the fresh runtime's default Zygisk state. */
+    /** Copies regular modules and Vector into a fresh Magisk runtime. */
     fun copyInstalledModules(fromRoot: File, toRoot: File, cancelled: () -> Boolean) {
         val installed = File(fromRoot, MODULES)
         if (!Files.isDirectory(installed.toPath(), LinkOption.NOFOLLOW_LINKS)) return
         val destination = File(toRoot, MODULES).toPath()
         for (module in installed.listFiles().orEmpty()) {
             val source = module.toPath()
+            val zygisk = Files.exists(source.resolve("zygisk"), LinkOption.NOFOLLOW_LINKS)
+            val vector = module.name == VECTOR && zygisk
             if (!Files.isDirectory(source, LinkOption.NOFOLLOW_LINKS) ||
                 !Files.isRegularFile(source.resolve("module.prop"), LinkOption.NOFOLLOW_LINKS) ||
                 Files.exists(source.resolve("remove"), LinkOption.NOFOLLOW_LINKS) ||
-                Files.exists(source.resolve("zygisk"), LinkOption.NOFOLLOW_LINKS)
+                (zygisk && !vector)
             ) continue
 
             val target = destination.resolve(source.fileName)
@@ -162,11 +167,14 @@ internal object MagiskCore {
                     val copy = target.resolve(source.relativize(file))
                     when {
                         attrs.isSymbolicLink -> Files.createSymbolicLink(copy, Files.readSymbolicLink(file))
-                        attrs.isRegularFile -> Files.copy(file, copy, StandardCopyOption.COPY_ATTRIBUTES)
+                        attrs.isRegularFile -> Files.copy(file, copy, LinkOption.NOFOLLOW_LINKS, StandardCopyOption.COPY_ATTRIBUTES)
                     }
                     return FileVisitResult.CONTINUE
                 }
             })
+            if (vector && !Files.exists(target.resolve("disable"), LinkOption.NOFOLLOW_LINKS)) {
+                File(toRoot, VECTOR_ZYGISK_PENDING).writeText("1\n")
+            }
         }
     }
 

@@ -3052,8 +3052,15 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
         everBooted = true
         log("★ $why in ${(bootDoneAt - bootAt) / 1000} s (UI not verified)")
         setState(State.RUNNING)
-        Thread { magiskBootComplete() }.start()
-        Thread { afterBoot() }.start()
+        val magiskComplete = Thread { magiskBootComplete() }.apply { start() }
+        Thread {
+            afterBoot()
+            val vectorCheck = File(paths.root, MagiskCore.VECTOR_BOOT_CHECK)
+            if (vectorCheck.isFile) {
+                magiskComplete.join()
+                finishMigratedVectorBoot(vectorCheck)
+            }
+        }.start()
     }
 
     @Volatile private var legacyBootObservers: List<android.os.FileObserver> = emptyList()
@@ -4751,6 +4758,28 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
     private fun magiskExec(args: String, timeoutMs: Long): String =
         guestShell("/${MagiskCore.TMP}/magisk $args </dev/null >/dev/null 2>&1; echo exit=$?", timeoutMs).trim()
 
+    private fun magiskZygiskEnabled(): Boolean {
+        val result = guestShell("/${MagiskCore.TMP}/magisk --sqlite \"SELECT value FROM settings WHERE key='zygisk'\"", 15_000)
+        return result.lineSequence().any { it.trim() == "value=1" }
+    }
+
+    private fun finishMigratedVectorBoot(pending: File) {
+        if (!magiskOn || state != State.RUNNING || powerHandled || onPower == null) return
+        // A fresh Android data partition may need one normal reboot before Vector can finish starting.
+        val ready = runCatching {
+            guestShell(
+                "/data/adb/modules/zygisk_vector/cli status >/dev/null 2>&1; echo exit=$?",
+                15_000,
+            ).trim() == "exit=0"
+        }.getOrDefault(false)
+        if (ready) {
+            pending.delete()
+        } else if (state == State.RUNNING && !powerHandled && pending.delete()) {
+            log("magisk: restarting the guest once to complete migrated Vector startup")
+            powerRequest("reboot,vector-setup")
+        }
+    }
+
     private fun magiskLogTail(): String =
         runCatching { File(paths.root, "cache/magisk.log").readLines().takeLast(12).joinToString(" | ") }.getOrDefault("")
 
@@ -4768,6 +4797,19 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
             MagiskCore.Overlay.revert(paths.root, ::log)
             MagiskCore.prepareTmp(paths.root)
             MagiskCore.linkSystem(paths.root, ::log)
+            val pending = File(paths.root, MagiskCore.VECTOR_ZYGISK_PENDING)
+            if (pending.isFile) {
+                // Magisk reads this setting during post-fs-data, before Android starts Zygote.
+                magiskExec("--daemon", 20_000)
+                val saved = magiskExec("--sqlite \"INSERT OR REPLACE INTO settings (key,value) VALUES ('zygisk',1)\"", 15_000)
+                if (saved == "exit=0" && magiskZygiskEnabled()) {
+                    File(paths.root, MagiskCore.VECTOR_BOOT_CHECK).writeText("1\n")
+                    pending.delete()
+                    log("magisk: enabled Zygisk for migrated Vector")
+                } else {
+                    log("magisk: could not enable Zygisk for migrated Vector ($saved)")
+                }
+            }
             val firmwareBridge = props.get(MagiskCore.NATIVE_BRIDGE_PROP)
             log("magisk: post-fs-data -> ${magiskExec("--post-fs-data", 45_000)}")
             MagiskCore.unlockTmp(paths.root)    // its magic mount leaves directories at mode 000
@@ -4776,10 +4818,7 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
             // Zygisk (docs/magisk.md): with it on in magisk.db the daemon's post-fs-data sets the native-bridge property to libzygisk.so;
             // its magic mount is ignored by the shim, so Overlay.apply copies the magisk binary into /system/lib64 under that name
             val requestedBridge = MagiskCore.zygiskLibName(guestShell("getprop ${MagiskCore.NATIVE_BRIDGE_PROP}", 15_000))
-            val zygiskLib = requestedBridge?.takeIf {
-                val enabled = guestShell("/${MagiskCore.TMP}/magisk --sqlite \"SELECT value FROM settings WHERE key='zygisk'\"", 15_000)
-                enabled.lineSequence().any { it.trim() == "value=1" }
-            }
+            val zygiskLib = requestedBridge?.takeIf { magiskZygiskEnabled() }
             if (requestedBridge != null && zygiskLib == null) {
                 // A rebuilt runtime has no Zygisk opt-in, even if its firmware supplies a stale Magisk bridge.
                 val original = firmwareBridge?.takeUnless { MagiskCore.zygiskLibName(it) != null } ?: "0"

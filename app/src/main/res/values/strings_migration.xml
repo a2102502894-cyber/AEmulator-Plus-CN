@@ -3,7 +3,7 @@
     <string name="migration_none">Start with empty user data</string>
     <string name="migration_full">Duplicate all user data</string>
     <string name="migration_selected">Migrate selected apps and files</string>
-    <string name="migration_hint">Android sets up a new user. Selected apps install on first boot. Selecting Magisk from an instance where it is enabled carries over installed non-Zygisk modules and their enabled states. Zygisk modules and per-instance settings stay in the original instance. Copied files appear in the Migration folder.</string>
+    <string name="migration_hint">Android sets up a new user. Selected apps install on first boot. Selecting Magisk from an instance where it is enabled carries over regular modules and Vector with their enabled states. Vector enabled on the source is set up during first startup, with fresh framework settings. Setup may restart the guest once. Copied files appear in the Migration folder.</string>
     <string name="migration_apps">Installed apps</string>
     <string name="migration_files">Shared folders</string>
     <string name="migration_finished">Migration complete</string>
