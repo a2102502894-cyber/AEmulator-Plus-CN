@@ -98,7 +98,7 @@ data class VmSettings(
     val skinId: String? = null,
     /** The guest screen size follows the wearing skin's own resolution (its skinWidth x skinHeight), the way [hostResolution] follows the phone. */
     val skinResolution: Boolean = false,
-    val skipSetupWizard: Boolean = false,
+    val skipSetupWizard: Boolean = true,
     val disableGoogleApps: Boolean = false,
     val mtMode: Int = 0,
     /** старый движок для 2.x (GL через pbuffer, только GLES 1.x) — запасной вариант */

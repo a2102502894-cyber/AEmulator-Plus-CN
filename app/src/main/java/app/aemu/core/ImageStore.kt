@@ -135,6 +135,8 @@ object ImageStore {
                         for (c in a.list().orEmpty()) {
                             val r = if (rel.isEmpty()) c else "$rel/$c"
                             if (rel.isEmpty() && (c == "dev" || c == "proc")) continue
+                            // Magisk recreates these worker files at boot. Some placeholders are unreadable.
+                            if (r == "${MagiskCore.TMP}/.magisk/worker") continue
                             if (migration != null && rel.isEmpty() && c in GuestMigration.freshDirectories) {
                                 File(b, c).mkdirs()
                                 continue
@@ -162,7 +164,7 @@ object ImageStore {
             // ownership table is keyed by inode: the fresh copy gets its own on first boot
             if (!copyData) { File(to.root, "dhd.owners").delete(); File(to.root, "dhd.owners.seeded").delete() }
             (listOf("props.base", "system.base.img", SquashLayout.NAME) + SystemLayout.ALL_NAMES).forEach { n -> File(from.dir, n).takeIf { it.isFile }?.copyTo(File(to.dir, n), true) }
-            val settings = customSettings ?: src.settings
+            val settings = (customSettings ?: src.settings).copy(skipSetupWizard = true)
             if (migration != null) GuestMigration.prepare(from, to, migration, cancelled)
             val img = src.copy(id = id, name = name, baseId = src.baseId.ifEmpty { src.id },
                 settings = if (migration == null) settings else VmSettings(
