@@ -1940,12 +1940,8 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
                 if (!stopping) runCatching {
                     val modernSetup = settings.skipSetupWizard && img.api >= 26
                     if (modernSetup) {
-                        val keepAwake = if (settings.keepScreenOn)
-                            "if [ \"\$(settings get secure user_setup_complete)\" != 1 ]; then " +
-                                "settings put system screen_off_timeout 2147483647; fi; "
-                        else ""
                         val result = guestShell(
-                            "while [ \"\$(getprop sys.boot_completed)\" != 1 ]; do sleep 2; done; " + keepAwake +
+                            "while [ \"\$(getprop sys.boot_completed)\" != 1 ]; do sleep 2; done; " +
                                 "settings put global device_provisioned 1; " +
                                 "settings put secure user_setup_complete 1; " +
                                 "if [ \"\$(settings get global device_provisioned)\" = 1 ] && " +
@@ -3541,6 +3537,15 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
             return
         }
         if (skipWizardNow()) return   // the system comes up again and gets here once more
+        if (settings.keepScreenOn && img.api >= 17 && !stopping && !recoveryMode && !lowPowerBoot) {
+            runCatching {
+                val keepAwake = listOf(appProcess, "-Djava.class.path=/system/framework/aemu-setup.jar",
+                    "/system/bin", "app.aemu.setup.DisplayAwake")
+                val identity = mapOf("DHD_UID" to "1000", "DHD_GID" to "1000")
+                spawn("aemu-display-awake", r.cmdline(keepAwake), r.env(identity, appProcess))
+                if (img.api >= 20) guestShell("input keyevent KEYCODE_WAKEUP", 15_000)
+            }.onFailure { log("display: could not keep the guest awake: ${it.message}") }
+        }
         // (again: something in the first seconds after the boot completes turns it back off, and it is not known what;
         // a call made half a minute later stays)
         if (engine == Engine.N64 && kernel.clientComposition) Thread {
