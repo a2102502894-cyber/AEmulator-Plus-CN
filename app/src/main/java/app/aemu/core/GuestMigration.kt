@@ -23,13 +23,18 @@ object GuestMigration {
     private fun realFile(file: File) = file.isFile && !Files.isSymbolicLink(file.toPath())
     private fun File.children() = listFiles().orEmpty().asList()
 
+    // Match Android PackageInstallerService.isStageName. These APKs are not installed yet.
+    private fun isInstallerStage(name: String): Boolean =
+        ((name.startsWith("vmdl") || name.startsWith("smdl")) && name.endsWith(".tmp")) ||
+            name.startsWith("smdl2tmp")
+
     private fun installedApks(paths: VmPaths): Map<String, List<File>> {
         val installed = File(paths.root, "data/app")
         if (!realDirectory(installed)) return emptyMap()
         val groups = installed.children().flatMap { item ->
             if (realDirectory(item) && item.name.startsWith("~~")) item.children() else listOf(item)
         }
-        return groups.mapNotNull { entry ->
+        return groups.filterNot { isInstallerStage(it.name) }.mapNotNull { entry ->
             val files = when {
                 realDirectory(entry) -> entry.children().filter { realFile(it) && it.extension == "apk" }
                 realFile(entry) && entry.extension == "apk" -> listOf(entry)
