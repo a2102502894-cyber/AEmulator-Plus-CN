@@ -70,6 +70,7 @@ object GuestMigration {
             val apk = File(from.root, MagiskCore.APK_COPY).takeIf(::realFile)
                 ?: apks.getValue(MagiskCore.PACKAGE).first()
             MagiskCore.install(to.root, apk)
+            MagiskCore.copyInstalledModules(from.root, to.root, cancelled)
         }
         selection.packages.forEach { name ->
             // The Magisk initializer queues its own manager APK for first boot.

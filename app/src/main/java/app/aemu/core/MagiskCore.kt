@@ -36,6 +36,7 @@ internal object MagiskCore {
     const val TMP = "debug_ramdisk"
     const val PACKAGE = "com.topjohnwu.magisk"
     const val BIN = "data/adb/magisk"
+    private const val MODULES = "data/adb/modules"
     const val APK_COPY = "data/adb/aemu-magisk.apk"
     private const val STATE = "data/adb/aemu-magisk.properties"
     /** Present while the Magisk app still has to be installed into the guest: queued by [install], done by the VM once a boot is over. */
@@ -132,6 +133,40 @@ internal object MagiskCore {
             File(root, STATE).writeText("version=$version\ncode=$code\n")
             File(root, APP_PENDING).writeText("$version\n")   // queue: the Magisk app is (re)installed at the next boot
             return Info(version, code)
+        }
+    }
+
+    /** Copies installed modules that can run with the fresh runtime's default Zygisk state. */
+    fun copyInstalledModules(fromRoot: File, toRoot: File, cancelled: () -> Boolean) {
+        val installed = File(fromRoot, MODULES)
+        if (!Files.isDirectory(installed.toPath(), LinkOption.NOFOLLOW_LINKS)) return
+        val destination = File(toRoot, MODULES).toPath()
+        for (module in installed.listFiles().orEmpty()) {
+            val source = module.toPath()
+            if (!Files.isDirectory(source, LinkOption.NOFOLLOW_LINKS) ||
+                !Files.isRegularFile(source.resolve("module.prop"), LinkOption.NOFOLLOW_LINKS) ||
+                Files.exists(source.resolve("remove"), LinkOption.NOFOLLOW_LINKS) ||
+                Files.exists(source.resolve("zygisk"), LinkOption.NOFOLLOW_LINKS)
+            ) continue
+
+            val target = destination.resolve(source.fileName)
+            Files.walkFileTree(source, object : SimpleFileVisitor<Path>() {
+                override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    check(!cancelled()) { "cancelled" }
+                    Files.createDirectory(target.resolve(source.relativize(dir)))
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    check(!cancelled()) { "cancelled" }
+                    val copy = target.resolve(source.relativize(file))
+                    when {
+                        attrs.isSymbolicLink -> Files.createSymbolicLink(copy, Files.readSymbolicLink(file))
+                        attrs.isRegularFile -> Files.copy(file, copy, StandardCopyOption.COPY_ATTRIBUTES)
+                    }
+                    return FileVisitResult.CONTINUE
+                }
+            })
         }
     }
 
@@ -399,7 +434,7 @@ internal object MagiskCore {
         /** @return how many files and links were put in place */
         fun apply(root: File, zygiskLib: String? = null, log: (String) -> Unit = {}): Int {
             revert(root, log)
-            val modules = File(root, "data/adb/modules").listFiles { f -> f.isDirectory }?.sortedBy { it.name } ?: emptyList()
+            val modules = File(root, MODULES).listFiles { f -> f.isDirectory }?.sortedBy { it.name } ?: emptyList()
             val j = Journal(root)
             var count = 0
             try {
