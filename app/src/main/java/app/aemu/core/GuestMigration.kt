@@ -60,10 +60,20 @@ object GuestMigration {
         return Choices(labels, sharedFolders.filter { folder -> shared.any { realDirectory(File(it, folder)) } })
     }
 
-    fun prepare(from: VmPaths, to: VmPaths, selection: Selection, cancelled: () -> Boolean) {
+    fun prepare(source: GuestImage, from: VmPaths, to: VmPaths, selection: Selection, cancelled: () -> Boolean): Boolean {
         val pending = queue(to)
         val apks = installedApks(from)
+        val initializeMagisk = MagiskCore.PACKAGE in selection.packages &&
+            source.settings.magisk && MagiskCore.info(from.root) != null && MagiskSupport.offered(source, to.root)
+        if (initializeMagisk) {
+            if (cancelled()) error("cancelled")
+            val apk = File(from.root, MagiskCore.APK_COPY).takeIf(::realFile)
+                ?: apks.getValue(MagiskCore.PACKAGE).first()
+            MagiskCore.install(to.root, apk)
+        }
         selection.packages.forEach { name ->
+            // The Magisk initializer queues its own manager APK for first boot.
+            if (initializeMagisk && name == MagiskCore.PACKAGE) return@forEach
             val files = apks.getValue(name)
             val target = File(pending, "apps/$name")
             files.forEach { copyFile(it, File(target, it.name), cancelled) }
@@ -74,6 +84,7 @@ object GuestMigration {
                 if (realDirectory(source)) copyTree(source, File(pending, "files/$folder"), cancelled)
             }
         }
+        return initializeMagisk
     }
 
     private fun copyTree(source: File, target: File, cancelled: () -> Boolean) {

@@ -3,7 +3,7 @@
     <string name="migration_none">Start with empty user data</string>
     <string name="migration_full">Duplicate all user data</string>
     <string name="migration_selected">Migrate selected apps and files</string>
-    <string name="migration_hint">Android sets up a new user. Selected apps install on first boot. Find the copied files in the Migration folder on the new machine.</string>
+    <string name="migration_hint">Android sets up a new user. Selected apps install on first boot. Selecting Magisk from an instance where it is enabled initializes a fresh Magisk runtime with an empty module directory. Copied files appear in the Migration folder.</string>
     <string name="migration_apps">Installed apps</string>
     <string name="migration_files">Shared folders</string>
     <string name="migration_finished">Migration complete</string>

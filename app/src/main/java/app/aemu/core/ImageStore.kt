@@ -165,12 +165,12 @@ object ImageStore {
             if (!copyData) { File(to.root, "dhd.owners").delete(); File(to.root, "dhd.owners.seeded").delete() }
             (listOf("props.base", "system.base.img", SquashLayout.NAME) + SystemLayout.ALL_NAMES).forEach { n -> File(from.dir, n).takeIf { it.isFile }?.copyTo(File(to.dir, n), true) }
             val settings = (customSettings ?: src.settings).copy(skipSetupWizard = true)
-            if (migration != null) GuestMigration.prepare(from, to, migration, cancelled)
+            val magiskPrepared = migration?.let { GuestMigration.prepare(src, from, to, it, cancelled) } ?: false
             val img = src.copy(id = id, name = name, baseId = src.baseId.ifEmpty { src.id },
                 settings = if (migration == null) settings else VmSettings(
                     width = settings.width, height = settings.height, density = settings.density,
                     gpu = settings.gpu, hwui = settings.hwui, jit = settings.jit,
-                    lowRam = settings.lowRam, native32 = settings.native32,
+                    lowRam = settings.lowRam, native32 = settings.native32, magisk = magiskPrepared,
                 ),
                 createdAt = System.currentTimeMillis(),
                 lastBootMs = 0, bootCount = 0, sizeBytes = du(to.dir))

@@ -4768,13 +4768,23 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
             MagiskCore.Overlay.revert(paths.root, ::log)
             MagiskCore.prepareTmp(paths.root)
             MagiskCore.linkSystem(paths.root, ::log)
+            val firmwareBridge = props.get(MagiskCore.NATIVE_BRIDGE_PROP)
             log("magisk: post-fs-data -> ${magiskExec("--post-fs-data", 45_000)}")
             MagiskCore.unlockTmp(paths.root)    // its magic mount leaves directories at mode 000
             val version = guestShell("/${MagiskCore.TMP}/magisk -v; /${MagiskCore.TMP}/magisk -V", 15_000).trim().replace('\n', ' ')
             log("magisk: daemon answers \"$version\"")
             // Zygisk (docs/magisk.md): with it on in magisk.db the daemon's post-fs-data sets the native-bridge property to libzygisk.so;
             // its magic mount is ignored by the shim, so Overlay.apply copies the magisk binary into /system/lib64 under that name
-            val zygiskLib = MagiskCore.zygiskLibName(guestShell("getprop ${MagiskCore.NATIVE_BRIDGE_PROP}", 15_000))
+            val requestedBridge = MagiskCore.zygiskLibName(guestShell("getprop ${MagiskCore.NATIVE_BRIDGE_PROP}", 15_000))
+            val zygiskLib = requestedBridge?.takeIf {
+                val enabled = guestShell("/${MagiskCore.TMP}/magisk --sqlite \"SELECT value FROM settings WHERE key='zygisk'\"", 15_000)
+                enabled.lineSequence().any { it.trim() == "value=1" }
+            }
+            if (requestedBridge != null && zygiskLib == null) {
+                // A rebuilt runtime has no Zygisk opt-in, even if its firmware supplies a stale Magisk bridge.
+                val original = firmwareBridge?.takeUnless { MagiskCore.zygiskLibName(it) != null } ?: "0"
+                props.put(MagiskCore.NATIVE_BRIDGE_PROP, original)
+            }
             log(if (zygiskLib != null) "magisk: zygisk on ($zygiskLib)" else "magisk: zygisk off")
             val n = MagiskCore.Overlay.apply(paths.root, zygiskLib, ::log)
             if (n > 0) log("magisk: $n module file(s) copied into the system")

@@ -3,7 +3,7 @@
     <string name="migration_none">从空白用户数据开始</string>
     <string name="migration_full">完整复制用户数据</string>
     <string name="migration_selected">仅迁移所选应用和文件</string>
-    <string name="migration_hint">新机初始化自己的 Android 用户，首次开机时安装所选应用。复制的文件可在新机的 Migration 文件夹里找到。</string>
+    <string name="migration_hint">新机使用独立的 Android 用户，首次开机时安装所选应用。勾选原机已启用的 Magisk 时，新机会初始化自己的 Magisk 运行环境和空白模块目录。选中的文件可在新机的 Migration 文件夹里找到。</string>
     <string name="migration_apps">已安装的应用</string>
     <string name="migration_files">共享文件夹</string>
     <string name="migration_finished">迁移完成</string>
