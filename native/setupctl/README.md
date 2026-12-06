@@ -11,6 +11,12 @@ application: acquiring through a system Context's ContentResolver would fail.
 Insert/query reflection handles the calling-package and cancellation-argument
 differences between these guest versions. Each provision flag is read back.
 
+On guest API 26 and newer, the VM writes and verifies the same flags through
+Android's settings command after framework startup. SetupCtl then handles the
+known onboarding components. When the ColorOS welcome activity takes over HOME
+and the ROM also has its regular launcher, the helper saves and disables just
+that welcome activity. Turning the setup option off restores its saved state.
+
 Only exact package names from `SetupPolicy` are disabled. It does not disable
 arbitrary launchers, sign-in apps, or packages guessed from a substring.
 Before disabling a package, its old enabled state is atomically persisted in

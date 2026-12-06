@@ -1938,11 +1938,36 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
             val setupRunner = guestRunner
             Thread({
                 if (!stopping) runCatching {
+                    val modernSetup = settings.skipSetupWizard && img.api >= 26
+                    if (modernSetup) {
+                        val keepAwake = if (settings.keepScreenOn)
+                            "if [ \"\$(settings get secure user_setup_complete)\" != 1 ]; then " +
+                                "settings put system screen_off_timeout 2147483647; fi; "
+                        else ""
+                        val result = guestShell(
+                            "while [ \"\$(getprop sys.boot_completed)\" != 1 ]; do sleep 2; done; " + keepAwake +
+                                "settings put global device_provisioned 1; " +
+                                "settings put secure user_setup_complete 1; " +
+                                "if [ \"\$(settings get global device_provisioned)\" = 1 ] && " +
+                                "[ \"\$(settings get secure user_setup_complete)\" = 1 ]; then echo SETUP_FLAGS_READY; fi",
+                            240_000,
+                        )
+                        check("SETUP_FLAGS_READY" in result) { "Android did not accept the setup flags" }
+                    }
+                    val mode = when {
+                        modernSetup -> "skip-provisioned"
+                        settings.skipSetupWizard -> "skip"
+                        else -> "restore"
+                    }
                     val (code, output) = setupRunner.run(listOf(appProcess,
                         "-Djava.class.path=/system/framework/aemu-setup.jar", "/system/bin",
-                        "app.aemu.setup.SetupCtl", if (settings.skipSetupWizard) "skip" else "restore"), 180_000,
+                        "app.aemu.setup.SetupCtl", mode), 180_000,
                         mapOf("DHD_UID" to "1000", "DHD_GID" to "1000"))
                     log("setup option: exit=$code ${output.trim()}")
+                    if (code == 0 && "HOME_WIZARD_DISABLED" in output) {
+                        guestShell("am start -a android.intent.action.MAIN -c android.intent.category.HOME", 30_000)
+                        if (settings.keepScreenOn) guestShell("input keyevent KEYCODE_WAKEUP", 15_000)
+                    }
                     // Wear OS 1.x: Clockwork Home throws "Bluetooth mode should not be unknown" on userdebug builds when the
                     // settings provider's bluetooth_mode is still 0 and setup_skipped is not set. The skip above never touches that
                     // provider, so seed non-alt mode (1; 2 = alt/iOS) once the system can serve it. Clockwork images only.

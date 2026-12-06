@@ -1,8 +1,11 @@
 package app.aemu.setup;
 
+import android.content.ComponentName;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -73,10 +76,46 @@ public final class SetupCtl {
                 throw new IllegalStateException("setting verification failed: " + key);
         } finally { if (c != null) c.close(); }
     }
+    private static void colorOsWelcome(PackageManager pm, Properties state, boolean skip) throws Exception {
+        String key = "home:com.coloros.bootreg/.activity.WelcomePage";
+        ComponentName welcome = ComponentName.unflattenFromString(key.substring(5));
+        if (skip) {
+            Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+            ResolveInfo currentHome = pm.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
+            if (currentHome == null || currentHome.activityInfo == null ||
+                    !welcome.equals(new ComponentName(currentHome.activityInfo.packageName, currentHome.activityInfo.name))) return;
+            // Only replace the welcome HOME alias when this image also supplies its normal launcher.
+            ComponentName launcher = new ComponentName("com.android.launcher", "com.android.launcher.Launcher");
+            boolean hasLauncher = false;
+            for (ResolveInfo option : pm.queryIntentActivities(home, PackageManager.MATCH_DEFAULT_ONLY)) {
+                if (option.activityInfo != null &&
+                        launcher.equals(new ComponentName(option.activityInfo.packageName, option.activityInfo.name))) {
+                    hasLauncher = true;
+                    break;
+                }
+            }
+            if (!hasLauncher) return;
+            int current = pm.getComponentEnabledSetting(welcome);
+            if (!state.containsKey(key)) {
+                state.setProperty(key, Integer.toString(current));
+                save(state);
+            }
+            pm.setComponentEnabledSetting(welcome, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, 0);
+            System.out.println("HOME_WIZARD_DISABLED");
+        } else if (state.containsKey(key)) {
+            int current = pm.getComponentEnabledSetting(welcome);
+            int previous = Integer.parseInt(state.getProperty(key));
+            if (SetupPolicy.restore(current, previous)) pm.setComponentEnabledSetting(welcome, previous, 0);
+            state.remove(key);
+            save(state);
+        }
+    }
+
     public static void main(String[] args) {
         try {
             Looper.prepare();
-            boolean skip = args.length == 1 && "skip".equals(args[0]);
+            boolean flagsReady = args.length == 1 && "skip-provisioned".equals(args[0]);
+            boolean skip = flagsReady || (args.length == 1 && "skip".equals(args[0]));
             Properties state = new Properties();
             if (STATE.isFile()) {
                 FileInputStream in = new FileInputStream(STATE);
@@ -92,7 +131,7 @@ public final class SetupCtl {
                     PackageManager pm = context.getPackageManager();
                     // PackageManager and SettingsProvider may not exist yet on a fresh /data boot.
                     if (pm.getInstalledPackages(0).isEmpty()) throw new IllegalStateException("packages not ready");
-                    if (skip) {
+                    if (skip && !flagsReady) {
                         // Like the stock settings CLI: this standalone process has no AMS app record.
                         if (settingsProvider == null) settingsProvider = provider();
                         put(settingsProvider, Build.VERSION.SDK_INT >= 17 ? "global" : "secure", "device_provisioned");
@@ -113,6 +152,9 @@ public final class SetupCtl {
                             state.remove(p); save(state);
                             System.out.println("restored " + p);
                         }
+                    }
+                    if (flagsReady || (!skip && state.containsKey("home:com.coloros.bootreg/.activity.WelcomePage"))) {
+                        colorOsWelcome(pm, state, skip);
                     }
                     System.out.println(skip ? "SETUP_SKIP_OK" : "SETUP_RESTORE_OK");
                     System.exit(0);
