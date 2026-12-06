@@ -3555,6 +3555,7 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
         if (img.api >= 34) runCatching { switchToFullUserOnHsum() }.onFailure { log("headless system user check failed: $it") }
         ensureDialerRole()
         if (img.api >= 24) runCatching { enableHome() }.onFailure { log("home screen check failed: $it") }
+        runCatching { GuestMigration.applyPending(ctx, this) }.onFailure { log("migration: ${it.message}") }
         runCatching {
             ImageStore.update(ctx, img.id) { it.copy(lastBootMs = bootDoneAt - bootAt, bootCount = it.bootCount + 1) }
         }.onFailure { log("boot statistics: could not save: ${it.message}") }

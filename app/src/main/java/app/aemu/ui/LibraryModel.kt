@@ -108,14 +108,14 @@ class LibraryModel(app: Application) : AndroidViewModel(app) {
         }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: lctx.getString(R.string.import_default_name)
     }
 
-    fun clone(src: GuestImage, name: String, copyData: Boolean, customSettings: app.aemu.core.VmSettings? = null) {
+    fun clone(src: GuestImage, name: String, copyData: Boolean, customSettings: app.aemu.core.VmSettings? = null, migration: app.aemu.core.GuestMigration.Selection? = null) {
         if (_import.value.active) return
         val ctx = getApplication<Application>()
         cloneCancelled = false
         _import.value = ImportState(active = true, file = name, step = lctx.getString(R.string.import_copying))
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val img = ImageStore.clone(ctx, src, name, copyData, customSettings, { cloneCancelled }) { s -> _import.value = _import.value.copy(step = lctx.getString(R.string.import_copying_x, s)) }
+                val img = ImageStore.clone(ctx, src, name, copyData, customSettings, { cloneCancelled }, migration) { s -> _import.value = _import.value.copy(step = lctx.getString(R.string.import_copying_x, s)) }
                 _import.value = _import.value.copy(active = false, done = img, step = lctx.getString(R.string.import_ready), progress = 1f)
             } catch (t: Throwable) {
                 _import.value = _import.value.copy(active = false, error = failureText(t))

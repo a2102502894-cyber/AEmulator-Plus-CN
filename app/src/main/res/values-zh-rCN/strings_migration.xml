@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="migration_none">从空白用户数据开始</string>
+    <string name="migration_full">完整复制用户数据</string>
+    <string name="migration_selected">仅迁移所选应用和文件</string>
+    <string name="migration_hint">新机初始化自己的 Android 用户，首次开机时安装所选应用。复制的文件可在新机的 Migration 文件夹里找到。</string>
+    <string name="migration_apps">已安装的应用</string>
+    <string name="migration_files">共享文件夹</string>
+    <string name="migration_finished">迁移完成</string>
+    <string name="migration_pending">部分内容暂未迁移。下次开机将重试剩余内容，详情见虚拟机日志。</string>
+</resources>

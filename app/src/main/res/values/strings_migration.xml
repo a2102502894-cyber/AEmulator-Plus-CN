@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="migration_none">Start with empty user data</string>
+    <string name="migration_full">Duplicate all user data</string>
+    <string name="migration_selected">Migrate selected apps and files</string>
+    <string name="migration_hint">Android sets up a new user. Selected apps install on first boot. Find the copied files in the Migration folder on the new machine.</string>
+    <string name="migration_apps">Installed apps</string>
+    <string name="migration_files">Shared folders</string>
+    <string name="migration_finished">Migration complete</string>
+    <string name="migration_pending">Some items could not migrate. Pending items will retry at the next boot. See the machine log.</string>
+</resources>

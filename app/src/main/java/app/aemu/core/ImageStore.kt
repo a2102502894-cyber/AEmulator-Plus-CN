@@ -114,7 +114,7 @@ object ImageStore {
      * never touches another), a fresh /data (factory reset: apps, settings and accounts start empty; dalvik-cache is kept
      * so the first boot is quick) or a full copy of it, its own memory-card folder and settings.
      */
-    fun clone(ctx: Context, src: GuestImage, name: String, copyData: Boolean, customSettings: VmSettings? = null, cancelled: () -> Boolean = { false }, progress: (String) -> Unit): GuestImage {
+    fun clone(ctx: Context, src: GuestImage, name: String, copyData: Boolean, customSettings: VmSettings? = null, cancelled: () -> Boolean = { false }, migration: GuestMigration.Selection? = null, progress: (String) -> Unit): GuestImage {
         val from = VmPaths(ctx, src.id)
         val need = du(from.root) + du(File(from.root, "system").canonicalFile).takeIf { File(from.root, "system").canonicalPath != File(from.root, "system").path } .let { it ?: 0 }
         val free = imagesDir(ctx).usableSpace
@@ -135,6 +135,10 @@ object ImageStore {
                         for (c in a.list().orEmpty()) {
                             val r = if (rel.isEmpty()) c else "$rel/$c"
                             if (rel.isEmpty() && (c == "dev" || c == "proc")) continue
+                            if (migration != null && rel.isEmpty() && c in GuestMigration.freshDirectories) {
+                                File(b, c).mkdirs()
+                                continue
+                            }
                             if (rel.isEmpty() && c == "system") progress("system")
                             if (!copyData && r.startsWith("data/") && r.removePrefix("data/") in skipData) { File(b, c).mkdirs(); continue }
                             if (rel.isEmpty() && c == "data") progress("data")
@@ -158,8 +162,14 @@ object ImageStore {
             // ownership table is keyed by inode: the fresh copy gets its own on first boot
             if (!copyData) { File(to.root, "dhd.owners").delete(); File(to.root, "dhd.owners.seeded").delete() }
             (listOf("props.base", "system.base.img", SquashLayout.NAME) + SystemLayout.ALL_NAMES).forEach { n -> File(from.dir, n).takeIf { it.isFile }?.copyTo(File(to.dir, n), true) }
+            val settings = customSettings ?: src.settings
+            if (migration != null) GuestMigration.prepare(from, to, migration, cancelled)
             val img = src.copy(id = id, name = name, baseId = src.baseId.ifEmpty { src.id },
-                settings = customSettings ?: src.settings,
+                settings = if (migration == null) settings else VmSettings(
+                    width = settings.width, height = settings.height, density = settings.density,
+                    gpu = settings.gpu, hwui = settings.hwui, jit = settings.jit,
+                    lowRam = settings.lowRam, native32 = settings.native32,
+                ),
                 createdAt = System.currentTimeMillis(),
                 lastBootMs = 0, bootCount = 0, sizeBytes = du(to.dir))
             save(ctx, img)

@@ -1,5 +1,15 @@
 <div align="center">
 
+## 简体中文分支
+
+基于上游 AEmulator Plus 0.0.0.3.19。此仓库记录简体中文本地化和虚拟机迁移功能的改动。
+
+- 补齐简体中文资源，保留应用内的语言选择。
+- 「新机器」支持从空白数据启动、完整复制，以及仅迁移所选应用和文件。
+- 选择性迁移会初始化新的 Android 用户，首次启动时安装所选应用。所选共享文件夹的内容可在新机的 Migration 文件夹里找到。
+- 按上游构建说明执行 `./gradlew :app:assembleDebug`。构建产物使用独立包名及本地签名，原安装的覆盖升级取决于 Android 的应用 ID 和签名要求。
+
+
 <img src="docs/assets/logo.png" width="128" alt="AEmulator Plus logo"/>
 
 # AEmulator Plus

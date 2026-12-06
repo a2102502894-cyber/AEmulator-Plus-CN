@@ -148,7 +148,7 @@
     <string name="fw_folder_import">导入</string>
     <string name="m_reboot_recovery">重启到 Recovery</string>
     <string name="m_reboot_system">重启到系统</string>
-    <string name="vs_recovery">Recovery</string>
+    <string name="vs_recovery">恢复模式</string>
     <string name="vs_recovery_none">未安装</string>
     <string name="vs_recovery_sub">可从 ⋮ 菜单重启进入。可安装 TWRP、OrangeFox 或 CWM 的 recovery.img。</string>
     <string name="vs_recovery_install">安装…</string>
@@ -195,7 +195,7 @@
     <string name="vs_ota_working">正在安装 OTA… %1$s</string>
     <string name="vs_ota_done">已更新到 %1$s（修补 %2$d 个文件，新增 %3$d 个，删除 %4$d 个）。</string>
     <string name="vs_ota_failed">OTA 未安装：%1$s</string>
-    <string name="m_shell">ADB Shell</string>
+    <string name="m_shell">ADB 命令行</string>
     <string name="m_shell_hint">固件的 root Shell。输入命令（例如 ls /sdcard、getprop、pm list packages）。</string>
     <string name="m_shell_input">命令</string>
     <string name="m_shell_clear">清除</string>
@@ -639,9 +639,9 @@
     <string name="vs_wifi_std_ac">Wi-Fi 5 (802.11ac)</string>
     <string name="vs_wifi_std_ax">Wi-Fi 6 (802.11ax)</string>
     <string name="vs_wifi_std_be">Wi-Fi 7 (802.11be)</string>
-    <string name="vs_wifi_sec_wpa">WPA/WPA2 Personal</string>
-    <string name="vs_wifi_sec_wpa2">WPA2 Personal</string>
-    <string name="vs_wifi_sec_wpa3">WPA3 Personal</string>
+    <string name="vs_wifi_sec_wpa">WPA/WPA2 个人版</string>
+    <string name="vs_wifi_sec_wpa2">WPA2 个人版</string>
+    <string name="vs_wifi_sec_wpa3">WPA3 个人版</string>
     <string name="vs_wifi_std_auto">自动</string>
 
     <string name="setting_btn_export">导出…</string>

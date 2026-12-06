@@ -19,12 +19,11 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 
-class ApkInstaller(private val ctx: Context, private val vm: GuestVm) {
-
-    private companion object {
-        /** Folder in the shared card where the files wait for the guest's package manager; removed afterwards. */
-        const val STAGE = "aemu-install"
-    }
+class ApkInstaller(
+    private val ctx: Context,
+    private val vm: GuestVm,
+    private val stageFolder: String = "aemu-install",
+) {
 
     private fun log(s: String) = vm.log("install: $s")
 
@@ -49,7 +48,7 @@ class ApkInstaller(private val ctx: Context, private val vm: GuestVm) {
             return if (bundle) installBundle(local, card, displayName(uri), say) else installPlain(local, card, displayName(uri))
         } finally {
             copy?.delete()
-            File(card, STAGE).deleteRecursively()
+            File(card, stageFolder).deleteRecursively()
         }
     }
 
@@ -57,7 +56,7 @@ class ApkInstaller(private val ctx: Context, private val vm: GuestVm) {
      * An app from the phone's own list: [files] are its base APK first, then its splits ([hostAppApkFiles]). The splits that
      * fit the guest are installed together in one session; if they cannot be matched, the base APK alone is tried.
      */
-    fun installHostApp(files: List<File>, label: String): String {
+    fun installHostApp(files: List<File>, label: String, onInstalled: () -> Unit = {}): String {
         val card = Sdcard.hostDir(vm.paths) ?: return ctx.getString(R.string.m_failed)
         try {
             val parts = files.map { f ->
@@ -69,12 +68,13 @@ class ApkInstaller(private val ctx: Context, private val vm: GuestVm) {
                 (if (sel.missingAbis.isNotEmpty()) "; no split for the guest's ABIs ${sel.missingAbis}" else ""))
             val out = installStaged(stage(card, chosen))
             seedOwners()
+            if (succeeded(out)) onInstalled()
             return result(out, label, abiHint(sel))
         } catch (e: Exception) {
             log("$label failed: $e")
             return ctx.getString(R.string.m_install_app_no_apk)
         } finally {
-            File(card, STAGE).deleteRecursively()
+            File(card, stageFolder).deleteRecursively()
         }
     }
 
@@ -155,7 +155,7 @@ class ApkInstaller(private val ctx: Context, private val vm: GuestVm) {
 
     /** Copies the chosen APKs, in order, to the shared card as 0.apk, 1.apk... */
     private fun stage(card: File, parts: List<ApkPart>): List<File> {
-        val dir = File(card, STAGE).also { it.deleteRecursively(); it.mkdirs() }
+        val dir = File(card, stageFolder).also { it.deleteRecursively(); it.mkdirs() }
         return parts.mapIndexed { i, p ->
             File(dir, "$i.apk").also { dst -> p.open().use { src -> dst.outputStream().use { out -> src.copyTo(out) } } }
         }
@@ -163,7 +163,7 @@ class ApkInstaller(private val ctx: Context, private val vm: GuestVm) {
 
     /** One APK: plain `pm install`. Several: an install session, which is what `adb install-multiple` does. */
     private fun installStaged(staged: List<File>): String {
-        val guestDir = vm.img.sdcardPath.trimEnd('/') + "/" + STAGE
+        val guestDir = vm.img.sdcardPath.trimEnd('/') + "/" + stageFolder
         val cmd = if (staged.size == 1) "pm install ${vm.pmInstallFlags} " + sq("$guestDir/0.apk") else sessionScript(guestDir, staged)
         val out = runCatching { vm.guestShell(cmd, 900_000) }.getOrElse { it.toString() }
         log("pm output: ${out.trim().take(600)}")

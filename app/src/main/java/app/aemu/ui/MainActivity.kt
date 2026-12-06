@@ -5,6 +5,8 @@ package app.aemu.ui
 
 import app.aemu.core.userMessageOrNull
 import app.aemu.core.ImportWarnings
+import app.aemu.core.GuestMigration
+import app.aemu.core.VmPaths
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -569,7 +571,7 @@ fun Library(model: LibraryModel) {
         onImportFolder = { f -> library = false; model.import(android.net.Uri.fromFile(f)) },
         onNewMachine = { library = false; containerFrom = it })
     containerFrom?.let { src -> ContainerDialog(src, images, onDismiss = { containerFrom = null },
-        onCreate = { from, name, copy, settings -> containerFrom = null; model.clone(from, name, copy, settings) }) }
+        onCreate = { from, name, copy, settings, migration -> containerFrom = null; model.clone(from, name, copy, settings, migration) }) }
 
     PhantomProcessWarning()
 
@@ -633,11 +635,20 @@ private fun ContainerDialog(
     src: GuestImage,
     images: List<GuestImage>,
     onDismiss: () -> Unit,
-    onCreate: (GuestImage, String, Boolean, app.aemu.core.VmSettings) -> Unit
+    onCreate: (GuestImage, String, Boolean, app.aemu.core.VmSettings, GuestMigration.Selection?) -> Unit
 ) {
     var from by remember(src.id) { mutableStateOf(src) }
     var name by remember(from) { mutableStateOf("${from.name} (${images.count { it.baseId == from.id || it.baseId == from.baseId.ifEmpty { "-" } } + 2})") }
-    var copy by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    var migrationMode by remember { mutableStateOf(0) }
+    var selectedApps by remember(from.id) { mutableStateOf(emptySet<String>()) }
+    var selectedFolders by remember(from.id) { mutableStateOf(emptySet<String>()) }
+    var choices by remember(from.id) { mutableStateOf<GuestMigration.Choices?>(null) }
+    LaunchedEffect(from.id, migrationMode) {
+        if (migrationMode == 2 && choices == null) {
+            choices = withContext(Dispatchers.IO) { GuestMigration.choices(ctx, VmPaths(ctx, from.id)) }
+        }
+    }
     var preset by remember { mutableStateOf(1) } // 0: Perf, 1: Balanced, 2: Lite
     var settings by remember(from) { mutableStateOf(from.settings) }
     val has32 = app.aemu.core.CpuInfo.hasAArch32
@@ -731,13 +742,35 @@ private fun ContainerDialog(
                     )
                 }
 
-                // Toggles
-                Row(
-                    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { copy = !copy },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(copy, { copy = it })
-                    Text(stringResource(R.string.container_copy_data), style = MaterialTheme.typography.bodyMedium)
+                listOf(R.string.migration_none, R.string.migration_full, R.string.migration_selected)
+                    .forEachIndexed { index, title ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(role = Role.RadioButton) { migrationMode = index },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = migrationMode == index, onClick = { migrationMode = index })
+                            Text(stringResource(title), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+
+                if (migrationMode == 2) {
+                    Text(stringResource(R.string.migration_hint), style = MaterialTheme.typography.bodySmall)
+                    choices?.let { available ->
+                        if (available.apps.isNotEmpty()) Text(stringResource(R.string.migration_apps), style = MaterialTheme.typography.labelLarge)
+                        available.apps.forEach { (id, label) ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(id in selectedApps, { on -> selectedApps = if (on) selectedApps + id else selectedApps - id })
+                                Text(label)
+                            }
+                        }
+                        if (available.folders.isNotEmpty()) Text(stringResource(R.string.migration_files), style = MaterialTheme.typography.labelLarge)
+                        available.folders.forEach { folder ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(folder in selectedFolders, { on -> selectedFolders = if (on) selectedFolders + folder else selectedFolders - folder })
+                                Text(folder)
+                            }
+                        }
+                    }
                 }
 
                 if (has32) {
@@ -763,7 +796,13 @@ private fun ContainerDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onCreate(from, name.trim().ifEmpty { from.name }, copy, settings) }) {
+            Button(
+                enabled = migrationMode != 2 || selectedApps.isNotEmpty() || selectedFolders.isNotEmpty(),
+                onClick = {
+                    val selection = if (migrationMode == 2) GuestMigration.Selection(selectedApps, selectedFolders) else null
+                    onCreate(from, name.trim().ifEmpty { from.name }, migrationMode == 1, settings, selection)
+                }
+            ) {
                 Text(stringResource(R.string.container_create))
             }
         },
