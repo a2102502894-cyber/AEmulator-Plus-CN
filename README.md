@@ -24,6 +24,11 @@
 
 AEmulator Plus boots a real Android 1.0–17 system image straight from a firmware file you already have. It translates the old ARM code with a patched QEMU, emulates the kernel’s binder, draws with your phone’s GPU and plays sound through Android’s audio stack — everything runs inside a normal app. This project was made almost entirely with Claude Sonnet 5.5 (and the original emulator with Opus 5.5).
 
+### 0.0.0.3.19 实机验收
+
+在 Android 16 虚拟机上通过「新机器」创建选择性迁移实例：测试应用在首次启动后自动安装，选中文档与源文件逐字节一致。安卓 ID 和用户密钥由新实例生成，源应用的私有测试文件未随迁移进入新机。
+
+
 ## Features
 
 - Import almost any firmware format: Android-x86 `.iso`, CWM/TWRP ZIP, Samsung Odin `.tar.md5`, Google factory `.tgz`, `system.img`, OTA `system.new.dat.br`, Motorola `.sbf`, sparse images, EDL images, Spreadtrum `.pac`, HTC `.nbh`, HTC `RUU.exe`, and many other formats
